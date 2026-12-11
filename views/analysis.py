@@ -147,8 +147,51 @@ ui.verdict(f"🟢 <b>{int(dirn.get('prefers / switched to the alternative', 0)):
 ui.quotes(own_words(al[al.alternative_direction == "prefers / switched to the alternative"], "alternatives"), 3)
 ui.note("Which way the customer leans is a rule-based reading — wrong about 1 time in 8 in the hand check.")
 
-# PART 6 ----------------------------------------------------------------
-ui.section(6, "Unmet needs", "🟡 The AI flagged a request; the wording is the customer's own. Only about half the "
+# PART 6 (new) -----------------------------------------------------------
+NEXT_THEME = "Didn't know UC offered it / used another app for the next need"
+ui.section(6, "Fine experience — but went elsewhere for the next need",
+           "Customers whose Urban Company experience was fine, but who used another app or provider, or uninstalled, "
+           "because they didn't know UC offered the next service. Real and synthetic reviews are counted separately.",
+           ui.PINK, slug="moved-on")
+nt = rt[(rt.theme == NEXT_THEME) & rt.record_id.isin(ids)]
+nx = f[f.record_id.isin(set(nt.record_id))]
+real_nx, syn_nx = nx[nx.source != "synthetic"], nx[nx.source == "synthetic"]
+ui.stat_row([(f"{len(real_nx):,}", "🟢 REAL reviews matching this pattern"),
+             (f"{len(syn_nx):,}", "⚠︎ SYNTHETIC reviews (written for learning)"),
+             (f"{100 * (nx.rating >= 3).mean():.0f}%" if len(nx) else "–", "rated 3★ or higher"),
+             (f"{int(nx.alternative_direction.eq('prefers / switched to the alternative').sum()):,}",
+              "name the app or provider they used instead")])
+if len(nx):
+    ex2 = nx.assign(t=nx.alternative_types.fillna("").str.split(" \\| ")).explode("t")
+    ex2 = ex2[ex2.t != ""]
+    if len(ex2):
+        tt2 = ex2.t.replace({"local_provider": "Local provider", "other_platform": "Another app",
+                             "brand_service_centre": "Brand service centre",
+                             "friend_family_neighbour_recommendation": "Friends / neighbours",
+                             "whatsapp_or_community_group": "WhatsApp / society group"}).value_counts()
+        ui.hbar(tt2.index.tolist(), tt2.tolist(), None, ui.PINK)
+    nxt = nx.service_category.fillna("Not stated").str.split(" \\| ").explode().value_counts().head(8)
+    st.html("<div style='font-weight:700;font-size:.9rem'>Services mentioned in these reviews</div>")
+    ui.hbar(nxt.index.tolist(), nxt.tolist(), None, ui.SKY)
+ui.verdict(f"🟢 Only <b>{len(real_nx):,} real review(s)</b> show this pattern; the other {len(syn_nx):,} are synthetic "
+           f"examples written for learning. 🔵 Whether real customers miss that Urban Company offers their next service is "
+           f"a <b>hypothesis</b> — reviews rarely describe how people choose a provider for a later need. Test it with "
+           f"booking/search data and interviews.", ui.PINK)
+c1, c2 = st.columns(2)
+with c1:
+    st.html("<div style='font-weight:700;font-size:.9rem'>🟢 Real reviews</div>")
+    if len(real_nx):
+        ui.quotes(own_words(real_nx, "full_text", 3), 3)
+    else:
+        ui.note("No real review in the current filter shows this pattern.")
+with c2:
+    st.html("<div style='font-weight:700;font-size:.9rem'>⚠︎ Synthetic examples (not real)</div>")
+    ui.quotes([(r.full_text, "SYNTHETIC · " + r.record_id) for r in syn_nx.head(3).itertuples()], 3)
+with st.expander("Read all reviews in this pattern"):
+    data.review_table(nx, 100, "moved_on")
+
+# PART 7 ----------------------------------------------------------------
+ui.section(7, "Unmet needs", "🟡 The AI flagged a request; the wording is the customer's own. Only about half the "
            "flags were real requests in the hand check — treat as indicative.", ui.ORANGE, slug="unmet")
 un = D["unmet"]
 ui.hbar(un.unmet_request_type.replace({"Other request": "Didn't fit a request type"}).tolist(), un.reviews.tolist(),
@@ -161,7 +204,7 @@ ui.verdict("Requests are for <b>more services</b> (laundry, cook, bike service),
            "and <b>more flexible booking</b> — and many come from satisfied customers.", ui.ORANGE)
 
 # PART 7 ----------------------------------------------------------------
-ui.section(7, "By service category", "Share of each category's reviews that mention a theme (🟢 the service is named by "
+ui.section(8, "By service category", "Share of each category's reviews that mention a theme (🟢 the service is named by "
            "the customer; 72% of reviews name none).", ui.BLUE, slug="categories")
 cat = f.assign(c=f.service_category.fillna("").str.split(" \\| ")).explode("c")
 cat = cat[cat.c != ""]
@@ -181,7 +224,7 @@ if not piv.empty:
 ui.note("City comparisons are not shown as percentages: only ~1.6% of reviews name a city. Use the City filter to read them.")
 
 # PART 8 ----------------------------------------------------------------
-ui.section(8, "Over time", "Share of each quarter's reviews mentioning the biggest complaint themes (%). A change can "
+ui.section(9, "Over time", "Share of each quarter's reviews mentioning the biggest complaint themes (%). A change can "
            "reflect who chose to review, not only what happened.", ui.PINK, slug="time")
 qt = f.groupby("year_quarter").size()
 big = neg_rt.groupby("theme").record_id.nunique().sort_values(ascending=False).head(5).index
@@ -194,7 +237,7 @@ ui.verdict("🟡 Reliability complaints rose from about 5% of reviews in 2024 to
 ui.note("Quarters with fewer than 300 reviews are hidden.")
 
 # PART 9 ----------------------------------------------------------------
-ui.section(9, "What these reviews cannot tell us", "", ui.GREY, slug="cannot")
+ui.section(10, "What these reviews cannot tell us", "", ui.GREY, slug="cannot")
 st.html("<ul style='font-size:.92rem;line-height:1.7;max-width:80ch'>"
         "<li><b>Who booked again.</b> There are no booking or customer IDs; no retention or 90-day repeat rate is claimed.</li>"
         "<li><b>How customers realise they need the next service</b> and whether they remember UC — only about 11 reviews "

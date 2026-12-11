@@ -1,5 +1,8 @@
-"""Ask — question in plain words -> an AI answer written ONLY from real customer reviews, with citations,
-checked quotes and the evidence underneath. Without an API key it shows the matching evidence instead."""
+"""Ask — type a question, get a short answer written only from real customer reviews, with numbered sources.
+Below it: browse every review with simple filters."""
+
+import html
+import re
 
 import pandas as pd
 import streamlit as st
@@ -11,150 +14,171 @@ m, cl, rt = D["m"], D["cl"], D["rt"]
 f = data.filtered(m)
 ids = set(f.record_id)
 AI = llm.client() is not None
+CAP = llm.MAX_AI_ANSWERS_PER_SESSION
 
-ui.page_title("Ask", "Ask anything about what Urban Company customers say. "
-              + (f"An AI ({llm.label()}) writes the answer using <b>only</b> matching customer reviews — every point is cited "
-                 "to real reviews and every quote is checked." if AI else
-                 "The answer is the matching customer sentences, grouped by theme. (AI-written answers are off: no "
-                 "API key is set.)"))
+st.title("Ask")
+st.html(f"<div style='color:{ui.MUTED};font-size:1.02rem;margin:-.5rem 0 .8rem;max-width:80ch;line-height:1.55'>"
+        "Answers come only from the collected customer reviews, with the reviews shown as sources. "
+        "It won't guess or state retention rates.</div>")
 
-EXAMPLES = ["How do customers describe why they did or did not book again?",
-            "What do customers expect once a booking is complete?", "Why do customers switch to local providers or other apps?",
-            "What frustrates customers about refunds and charges?", "What do happy customers praise most?",
-            "What new services or features do customers ask for?"]
-st.html("<div style='font-size:.8rem;color:#8a8a8a;margin:.2rem 0'>Try one of these:</div>")
+EXAMPLES = ["Why do customers say they won't book again?", "What do customers expect once a booking is complete?",
+            "Why do customers switch to local providers or other apps?"]
+st.session_state.setdefault("ask_box", "")
+st.session_state.setdefault("ai_used", 0)
+st.session_state.setdefault("last", None)
+
+
+def _pick(q):
+    st.session_state["ask_box"] = q
+    st.session_state["go"] = True
+
+
+c1, c2 = st.columns([5, 1])
+c1.text_input("Your question", key="ask_box", label_visibility="collapsed",
+              placeholder="e.g. How do customers describe why they did or did not book again?")
+if c2.button("Ask", type="primary", width="stretch"):
+    st.session_state["go"] = True
 cols = st.columns(3)
 for i, ex in enumerate(EXAMPLES):
-    if cols[i % 3].button(ex, key=f"ex{i}", width="stretch"):
-        st.session_state["ask_q"] = ex
+    cols[i].button(ex, key=f"ex{i}", width="stretch", on_click=_pick, args=(ex,))
+left = max(0, CAP - st.session_state["ai_used"])
+st.html(f"<div style='color:{ui.MUTED};font-size:.88rem;margin:.2rem 0 1rem'>"
+        + (f"{left} of {CAP} questions left this visit · free AI models, so it can be busy at times"
+           if AI else "AI answers are off (no AI key set) — showing the matching customer sentences instead") + "</div>")
 
+
+# ---------------------------------------------------------------- build an answer
+def source_line(r) -> str:
+    year = pd.Timestamp(r.date).year if pd.notna(r.date) else ""
+    link = (f" · <a href='{html.escape(str(r.url))}' target='_blank'>open</a>"
+            if isinstance(r.url, str) and r.url.startswith("http") else "")
+    star = f"{int(r.rating)}★ · " if pd.notna(r.rating) else ""
+    return f"{star}{r.source_name}, {year}{link}"
+
+
+def ask(question: str) -> dict:
+    out = {"q": question, "cannot": data.cannot_answer(question)}
+    if AI and st.session_state["ai_used"] < CAP:
+        try:
+            with st.spinner("Reading the customer reviews…"):
+                phrases = llm.expand(question)
+                ev, stats = llm.gather(question, phrases, cl, m, rt, ids)
+                if ev.empty:
+                    return {**out, "mode": "none"}
+                raw = llm.answer_text(question, ev, stats)
+            st.session_state["ai_used"] += 1
+            text, cited = llm.renumber(raw, ev)
+            return {**out, "mode": "ai", "text": text, "cited": cited, "ev": ev, "phrases": phrases,
+                    "check": llm.check(raw, ev)}
+        except Exception as exc:
+            code = getattr(getattr(exc, "response", None), "status_code", None)
+            out["error"] = {429: "the free AI model is busy or its limit was reached",
+                            401: "the AI key was not accepted"}.get(code, f"the AI service failed ({type(exc).__name__})")
+    res, _ = data.search(question, cl, ids, k=40)
+    if res.empty:
+        return {**out, "mode": "none"}
+    res = res.merge(m[["record_id", "rating", "source", "source_name", "date", "url", "full_text"]], on="record_id")
+    res = res.drop_duplicates("record_id").head(8)
+    bt = res[res.theme != "Unassigned"].theme.value_counts()
+    totals = rt[rt.record_id.isin(ids)].groupby("theme").record_id.nunique()
+    text = (f"{len(res)} customer reviews match this question most closely"
+            + (f"; most are about <b>{html.escape(bt.index[0])}</b> ({int(totals.get(bt.index[0], 0)):,} reviews mention "
+               f"this overall)" if len(bt) else "") + ". Read them below [1]–[" + str(len(res)) + "].")
+    return {**out, "mode": "evidence", "text": text, "cited": res}
+
+
+if st.session_state.pop("go", False) and st.session_state["ask_box"].strip():
+    st.session_state["last"] = ask(st.session_state["ask_box"].strip())
+
+# ---------------------------------------------------------------- show the answer card
+a = st.session_state["last"]
+if a:
+    if a.get("cannot"):
+        st.warning(a["cannot"])
+    if a.get("error"):
+        st.info(f"AI answer unavailable right now ({a['error']}); showing the matching customer reviews instead.")
+    if a["mode"] == "none":
+        st.info("No customer reviews match this question. Try different words.")
+    else:
+        body = html.escape(a["text"]) if a["mode"] == "ai" else a["text"]
+        body = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", body)
+        paras = "".join(f"<p style='margin:0 0 .7rem'>{p.strip()}</p>" for p in body.split("\n") if p.strip())
+        items = "".join(
+            f"<li style='margin:.45rem 0;line-height:1.5'>“{html.escape(str(r.sentence if a['mode'] == 'ai' else r.full_text)[:320])}”"
+            f"<span style='color:{ui.MUTED};font-size:.86rem'> · {source_line(r)}</span></li>"
+            for r in a["cited"].itertuples())
+        tag = "ANSWER" if a["mode"] == "ai" else "MATCHING REVIEWS"
+        st.html(f"<div style='border:1px solid {ui.HAIR};border-radius:14px;padding:1.3rem 1.5rem;margin:.5rem 0 1rem'>"
+                f"<div style='font-size:.78rem;font-weight:800;letter-spacing:.12em;color:{ui.MUTED};margin-bottom:.6rem'>"
+                f"{tag}</div><div style='font-size:1.12rem;line-height:1.6'>{paras}</div>"
+                f"<ol style='margin:.6rem 0 0 1.2rem;padding:0;font-size:.98rem'>{items}</ol></div>")
+        if a["mode"] == "ai":
+            chk = a["check"]
+            note = (f"✓ {chk['quotes']} quote(s) checked word for word against the reviews" if not chk["unverified"]
+                    else f"⚠︎ {len(chk['unverified'])} quoted phrase(s) not found word for word — treat with care")
+            ui.note(f"{note} · written by {llm.label()} from {a['ev'].record_id.nunique()} retrieved reviews · "
+                    f"search phrases: " + " · ".join(f"<i>{html.escape(p)}</i>" for p in a["phrases"]))
+            with st.expander("All the evidence the AI was given"):
+                st.dataframe(a["ev"][["eid", "sentence", "rating", "source_name", "theme", "record_id", "full_text"]],
+                             width="stretch", hide_index=True,
+                             column_config={"full_text": st.column_config.TextColumn("Full review", width="large")})
+
+# ---------------------------------------------------------------- browse
+st.html(f"<hr style='border:none;border-top:1px solid {ui.HAIR};margin:2rem 0 1rem'>")
+h, s1, s2, s3 = st.columns([2.2, 1.3, 1.6, 1.1])
+h.html("<div style='font-size:2.1rem;font-weight:800;line-height:1.1;margin-top:1.3rem'>Browse the reviews</div>")
+src = s1.selectbox("Source", ["All sources"] + sorted(f.source_name.unique()))
+themes = sorted(rt[rt.theme_kind == "specific"].theme.unique())
+reason = s2.selectbox("Reason", ["All reasons"] + themes)
+years = sorted(f.date.dt.year.unique())
+yr = s3.selectbox("Year", ["All years"] + [f"{y} onward" for y in years])
+with st.expander("More filters"):
+    x1, x2, x3 = st.columns(3)
+    stars = x1.multiselect("Star rating", ["1★", "2★", "3★", "4★", "5★", "No rating"], default=[])
+    words = x2.text_input("Contains the words", placeholder="e.g. refund, rescheduled")
+    order = x3.selectbox("Order", ["Most serious first", "Newest first", "Longest first"])
+
+b = f
+if src != "All sources":
+    b = b[b.source_name == src]
+if reason != "All reasons":
+    b = b[b.record_id.isin(set(rt[rt.theme == reason].record_id))]
+if yr != "All years":
+    b = b[b.date.dt.year >= int(yr.split()[0])]
+if stars:
+    b = b[b.rating_label.isin(stars)]
+if words:
+    b = b[b.full_text.str.contains(words, case=False, na=False, regex=False)]
+if order == "Most serious first":
+    b = b.assign(_w=(b.return_intent == "wont_return_explicit").astype(int), _r=b.rating.fillna(3)) \
+         .sort_values(["_r", "_w", "word_count"], ascending=[True, False, False])
+elif order == "Newest first":
+    b = b.sort_values("date", ascending=False)
+else:
+    b = b.sort_values("word_count", ascending=False)
+st.html(f"<div style='color:{ui.MUTED};font-size:1.05rem;margin:.4rem 0 .6rem'>{len(b):,} reviews · {order.lower()}</div>")
+per = 20
+pages = max(1, (len(b) + per - 1) // per)
+page = st.number_input("Page", 1, pages, 1, label_visibility="collapsed") if pages > 1 else 1
+rows = b.iloc[(page - 1) * per: page * per]
+cards = []
+for r in rows.itertuples():
+    tags = "".join(ui.chip(t, ui.BLUE) for t in str(r.themes_specific).split(" | ")[:3] if t and t != "nan")
+    cards.append(ui.card(f"<div style='font-size:.95rem;line-height:1.5'>“{html.escape(str(r.full_text)[:600])}”</div>"
+                         f"<div style='color:{ui.MUTED};font-size:.8rem;margin:.35rem 0 .2rem'>{source_line(r)} · "
+                         f"{r.date:%d %b %Y} · {r.record_id}</div>{tags}",
+                         ui.RED if (r.rating or 3) <= 2 else ui.GREEN if (r.rating or 3) >= 4 else ui.HAIR))
+st.html("".join(cards))
+if pages > 1:
+    ui.note(f"Page {page} of {pages:,} — change the page number above the list.")
+
+# ---------------------------------------------------------------- evaluation
 EV = data.ROOT / "evals"
 if (EV / "ask_eval_summary.csv").exists():
-    with st.expander("📏 How well does Ask work? — evaluation on 25 test questions (retrieval)"):
+    with st.expander("📏 How well does Ask find the right reviews? — evaluation on 25 test questions"):
         summ = data.read(EV / "ask_eval_summary.csv")
-        mine = summ.iloc[1] if data.search_model()[0] is None else summ.iloc[0]
-        ui.stat_row([(f"{mine.avg_relevance_at_5_pct:.0f}%", f"of top-5 retrieved sentences relevant ({mine['mode']})"),
-                     (f"{mine.faithful_quotes_pct:.0f}%", "of quoted sentences found word for word in the original review"),
-                     (f"{mine.questions_fully_relevant_5_of_5}/23", "questions with all 5 retrieved sentences relevant"),
-                     (str(mine.cannot_answer_guardrail), "'cannot answer from reviews' questions handled")])
-        ui.note("This measured the search step (before AI answers were added). AI answers now also rewrite each question "
-                "into customer-style search phrases, which fixes the weakest cases found here (broad 'why' questions, "
-                "brand names, filler words like 'describe').")
-        st.dataframe(data.read(EV / "ask_eval_results.csv")[["qid", "question", "type", "mode", "relevance_at_5", "verdicts", "note"]],
+        st.dataframe(summ, width="stretch", hide_index=True)
+        st.dataframe(data.read(EV / "ask_eval_results.csv")[["qid", "question", "type", "mode", "relevance_at_5", "note"]],
                      width="stretch", hide_index=True,
                      column_config={"relevance_at_5": st.column_config.ProgressColumn("Relevance@5", min_value=0,
                                                                                       max_value=100, format="%d%%")})
-
-st.session_state.setdefault("history", [])
-st.session_state.setdefault("ai_used", 0)
-typed = st.chat_input("Ask about Urban Company customers…")
-q = typed or st.session_state.pop("ask_q", None)
-
-
-def evidence_table(ev: pd.DataFrame, cited=None):
-    show = ev if not cited else ev[ev.eid.isin(cited)]
-    out = show.assign(source_file_row=show.original_file.astype(str) + " : " + show.original_row.astype("Int64").astype(str))
-    st.dataframe(out[["eid", "sentence", "rating", "source", "theme", "record_id", "source_file_row", "full_text"]],
-                 width="stretch", hide_index=True,
-                 column_config={"eid": "Ref", "sentence": st.column_config.TextColumn("Customer sentence", width="large"),
-                                "full_text": st.column_config.TextColumn("Full original review", width="large"),
-                                "source_file_row": "Original file : row"})
-
-
-def show_checks(a):
-    c = a["check"]
-    if c["unverified"]:
-        st.warning(f"⚠︎ {len(c['unverified'])} quoted phrase(s) could not be found word for word in the evidence — treat "
-                   f"them with care: " + "; ".join(f"“{x[:80]}”" for x in c["unverified"]))
-    else:
-        st.html(f"<div style='font-size:.8rem;color:#009E73'>✓ All {c['quotes']} quotes checked word for word against "
-                f"the customer reviews · {len(c['cited'])} reviews cited · written by AI from "
-                f"{a['ev'].record_id.nunique()} retrieved reviews</div>")
-    with st.expander(f"Evidence behind this answer — {len(c['cited'])} cited sentences"):
-        evidence_table(a["ev"], c["cited"] or None)
-    with st.expander("How this answer was made"):
-        st.markdown("1. The question was turned into these customer-style search phrases: "
-                    + " · ".join(f"*{p}*" for p in a["phrases"]))
-        st.markdown(f"2. The engine retrieved {len(a['ev'])} matching sentences from {a['ev'].record_id.nunique()} "
-                    f"reviews ({'meaning-based' if a['method'] == 'meaning' else 'keyword'} search, current filters).")
-        st.markdown(f"3. Theme counts were computed by code over the whole dataset; {llm.label()} wrote the answer "
-                    "using only those sentences and counts, citing each point.")
-        st.markdown("4. Code checked every quote against the reviews.")
-        evidence_table(a["ev"])
-
-
-def evidence_only(a):
-    res = a["res"]
-    if res.empty:
-        st.write("No customer sentences match this. Try different words (e.g. “refund”, “late”, “AC damaged”).")
-        return
-    bt = res[res.theme != "Unassigned"].groupby("theme").record_id.nunique().sort_values(ascending=False)
-    st.html(f"<div style='font-size:1rem;margin-bottom:.4rem'>Found <b>{res.record_id.nunique()}</b> matching customer "
-            f"sentences" + (f", most often about <b>{ui.esc(bt.index[0])}</b>" if len(bt) else "") + ".</div>")
-    ui.quotes([(r.sentence, data.cite(r._asdict())) for r in res.head(8).itertuples()], 8)
-
-
-def run_ai(question: str):
-    with st.status("Reading the customer reviews…", expanded=False) as s:
-        s.update(label="Turning your question into search phrases…")
-        phrases = llm.expand(question)
-        s.update(label="Finding matching customer sentences…")
-        ev, stats = llm.gather(question, phrases, cl, m, rt, ids)
-        s.update(label=f"Found {len(ev)} sentences from {ev.record_id.nunique() if len(ev) else 0} reviews", state="complete")
-    if ev.empty:
-        st.write("No customer reviews match this question. Try different words.")
-        return None
-    text = st.write_stream(llm.stream_answer(question, ev, stats))
-    a = {"q": question, "mode": "ai", "text": text, "ev": ev, "phrases": phrases,
-         "method": "meaning" if data.search_model()[0] is not None else "keywords", "check": llm.check(text, ev),
-         "cannot": data.cannot_answer(question)}
-    show_checks(a)
-    return a
-
-
-if q:
-    with st.chat_message("user"):
-        st.write(q)
-    with st.chat_message("assistant", avatar="🔎"):
-        if data.cannot_answer(q):
-            st.warning(data.cannot_answer(q))
-        if AI and st.session_state["ai_used"] < llm.MAX_AI_ANSWERS_PER_SESSION:
-            try:
-                a = run_ai(q)
-                st.session_state["ai_used"] += 1
-            except Exception as exc:  # API problem -> fall back to evidence
-                code = getattr(getattr(exc, "response", None), "status_code", None)
-                why = {429: "the AI provider's rate limit or plan quota was reached",
-                       401: "the API key was not accepted", 403: "the API key has no access to this model"}.get(
-                    code, type(exc).__name__)
-                st.info(f"AI answer unavailable right now ({why}); showing the matching evidence instead.")
-                res, _ = data.search(q, cl, ids, k=40)
-                a = {"q": q, "mode": "evidence", "res": res.merge(m[["record_id", "rating", "source"]], on="record_id")}
-                evidence_only(a)
-        else:
-            if AI:
-                st.info(f"This session has used its {llm.MAX_AI_ANSWERS_PER_SESSION} AI answers; showing evidence instead.")
-            res, _ = data.search(q, cl, ids, k=40)
-            a = {"q": q, "mode": "evidence", "res": res.merge(m[["record_id", "rating", "source"]], on="record_id")}
-            evidence_only(a)
-    if a:
-        st.session_state["history"].insert(0, a)
-    past = st.session_state["history"][1:5]
-else:
-    past = st.session_state["history"][:5]
-
-for a in past:
-    with st.chat_message("user"):
-        st.write(a["q"])
-    with st.chat_message("assistant", avatar="🔎"):
-        if a.get("cannot"):
-            st.warning(a["cannot"])
-        if a["mode"] == "ai":
-            st.markdown(a["text"])
-            show_checks(a)
-        else:
-            evidence_only(a)
-
-if AI:
-    st.caption(f"AI answers this session: {st.session_state['ai_used']}/{llm.MAX_AI_ANSWERS_PER_SESSION}. "
-               f"Answers are written by {llm.label()} from the evidence shown; check the cited reviews before relying on them.")

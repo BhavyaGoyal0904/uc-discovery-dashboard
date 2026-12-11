@@ -18,7 +18,8 @@ FD = ROOT / "final_deliverables"
 EMB_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 SOURCE_NAME = {"playstore": "Play Store", "appstore": "App Store", "trustpilot": "Trustpilot",
                "consumercomplaints": "ConsumerComplaints", "reddit_post": "Reddit post",
-               "reddit_comment": "Reddit comment", "youtube_comment": "YouTube comment"}
+               "reddit_comment": "Reddit comment", "youtube_comment": "YouTube comment",
+               "synthetic": "Synthetic (written for learning)"}
 
 # Opportunity areas -> Phase 3 themes (negative mentions) and Evidence Log insights
 OPPS = {
@@ -120,7 +121,10 @@ def load() -> dict:
 
 
 def stamp(m: pd.DataFrame) -> str:
-    return (f"Data version 1.0 — {len(m):,} public Urban Company (India) reviews from {m.source.nunique()} sources, "
+    syn = int((m.source == "synthetic").sum())
+    real = len(m) - syn
+    return (f"Data version 1.1 — {real:,} public Urban Company (India) reviews"
+            + (f" + {syn:,} SYNTHETIC reviews written for learning (not real)" if syn else "") + ", "
             f"{m.date.min():%b %Y} to {m.date.max():%b %Y} · phone numbers and emails removed · "
             f"reviews show what people wrote, not who booked again.")
 

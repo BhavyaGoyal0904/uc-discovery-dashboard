@@ -18,7 +18,8 @@ PAGES = [
     ("analysis.py", "Analysis", "📊", "analysis", [
         ("themes", "What customers write about"), ("praise-vs-complaint", "Praise vs complaints"),
         ("return", "Returning vs not returning"), ("repeat", "Repeat customers"),
-        ("alternatives", "Alternatives outside UC"), ("unmet", "Unmet needs"),
+        ("alternatives", "Alternatives outside UC"), ("moved-on", "Fine, but went elsewhere"),
+        ("unmet", "Unmet needs"),
         ("categories", "By service category"), ("time", "Over time"), ("cannot", "What reviews can't tell us")]),
     ("opportunities.py", "Opportunities", "🎯", "opportunities", [
         ("first", "What to look at first"), ("all", "Every opportunity"),
@@ -26,6 +27,9 @@ PAGES = [
     ("evidence.py", "Evidence Log", "🧾", "evidence", [
         ("insights", "Every insight, checked"), ("samples", "Reviews read by hand")]),
     ("ask.py", "Ask", "💬", "ask", []),
+    ("how_it_works.py", "How it works", "⚙️", "how_it_works", [
+        ("accuracy", "How accurate each AI step was"), ("models", "The AI inside the engine"),
+        ("limits", "What it cannot tell you")]),
 ]
 
 
