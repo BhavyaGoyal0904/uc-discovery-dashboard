@@ -4,7 +4,7 @@ alternatives, unmet needs, categories, time, and what reviews cannot tell us. Fo
 import pandas as pd
 import streamlit as st
 
-from lib import data, ui
+from lib import bias_view, data, ui
 
 D = data.load()
 m, rt, cl = D["m"], D["rt"], D["cl"]
@@ -53,15 +53,18 @@ ui.note("Plus general feelings with no reason given: " + ", ".join(f"{k} {v:,}" 
 if "bias" in D:
     bt = D["bias"]["themes"].sort_values("adjusted_negative_pct", ascending=False).head(3).theme.tolist()
     ui.note("⚖︎ <b>Adjusted for “unhappy people write more”</b> (re-weighted to the app's 2.16 M star ratings), the top "
-            "complaint themes become: " + " · ".join(bt) + ". See How it works → How it handles two biases.")
+            "complaint themes become: " + " · ".join(bt) + ". See Part 2 below.")
 with st.expander("Read the reviews behind a theme"):
     th = st.selectbox("Theme", tc.index.tolist(), key="a_theme")
     pol = st.radio("Mentions", ["negative", "positive"], horizontal=True, key="a_pol")
     ui.quotes(data.theme_quotes(cl, m, [th], ids, pol, n=5), 5)
     data.review_table(f[f.record_id.isin(set(rt[(rt.theme == th)].record_id))], 50, "a_theme")
 
-# PART 2 ----------------------------------------------------------------
-ui.section(2, "What they praise vs what they complain about", "Positive mentions come from 4–5★ reviews and clauses; "
+# PART 2 (biases) --------------------------------------------------------
+bias_view.render(D, 2)
+
+# PART 3 ----------------------------------------------------------------
+ui.section(3, "What they praise vs what they complain about", "Positive mentions come from 4–5★ reviews and clauses; "
            "negative from complaints.", ui.GREEN, slug="praise-vs-complaint")
 c1, c2 = st.columns(2)
 with c1:
@@ -83,7 +86,7 @@ with qb:
                                         "Cannot reach human customer support / chatbot only"], ids, "negative"))
 
 # PART 3 ----------------------------------------------------------------
-ui.section(3, "What customers say about returning — and not returning", "These are statements in reviews, not "
+ui.section(4, "What customers say about returning — and not returning", "These are statements in reviews, not "
            "behaviour. A positive review is not a returning customer; a negative review is not churn.", ui.ORANGE, slug="return")
 ri = f.return_intent.value_counts()
 lab = {"wont_return_explicit": "🟢 Says won't use UC again", "wont_return_implied": "🟡 Implies won't return (AI)",
@@ -110,7 +113,7 @@ for col, df_, title, colour, field in [(c1, wont, "Themes in “not returning”
         ui.quotes(own_words(df_, field), 3)
 
 # PART 4 ----------------------------------------------------------------
-ui.section(4, "Customers who say they are repeat users", "🟢 Their own words — e.g. “I have been using UC for 3 years”, "
+ui.section(5, "Customers who say they are repeat users", "🟢 Their own words — e.g. “I have been using UC for 3 years”, "
            "“regular customer”, “used to be great”.", ui.PINK, slug="repeat")
 rep = f[f.seg_repeat_usage == True]  # noqa: E712
 first = f[f.first_time_explicit == True]  # noqa: E712
@@ -128,7 +131,7 @@ with st.expander("Read all repeat-customer reviews"):
     data.review_table(rep, 100, "rep")
 
 # PART 5 ----------------------------------------------------------------
-ui.section(5, "Alternatives outside Urban Company", "🟢 A named app, brand service centre, local provider, friend's "
+ui.section(6, "Alternatives outside Urban Company", "🟢 A named app, brand service centre, local provider, friend's "
            "recommendation, doing it yourself — and which way the customer leans.", ui.SKY, slug="alternatives")
 al = f[f.seg_alternatives == True]  # noqa: E712
 c1, c2 = st.columns(2)
@@ -153,7 +156,7 @@ ui.note("Which way the customer leans is a rule-based reading — wrong about 1 
 
 # PART 6 (new) -----------------------------------------------------------
 NEXT_THEME = "Didn't know UC offered it / used another app for the next need"
-ui.section(6, "Fine experience — but went elsewhere for the next need",
+ui.section(7, "Fine experience — but went elsewhere for the next need",
            "Customers whose Urban Company experience was fine, but who used another app or provider, or uninstalled, "
            "because they didn't know UC offered the next service.",
            ui.PINK, slug="moved-on")
@@ -189,7 +192,7 @@ with st.expander("Read all reviews in this pattern"):
     data.review_table(nx, 100, "moved_on")
 
 # PART 7 ----------------------------------------------------------------
-ui.section(7, "Unmet needs", "🟡 The AI flagged a request; the wording is the customer's own. Only about half the "
+ui.section(8, "Unmet needs", "🟡 The AI flagged a request; the wording is the customer's own. Only about half the "
            "flags were real requests in the hand check — treat as indicative.", ui.ORANGE, slug="unmet")
 un = D["unmet"]
 ui.hbar(un.unmet_request_type.replace({"Other request": "Didn't fit a request type"}).tolist(), un.reviews.tolist(),
@@ -202,7 +205,7 @@ ui.verdict("Requests are for <b>more services</b> (laundry, cook, bike service),
            "and <b>more flexible booking</b> — and many come from satisfied customers.", ui.ORANGE)
 
 # PART 7 ----------------------------------------------------------------
-ui.section(8, "By service category", "Share of each category's reviews that mention a theme (🟢 the service is named by "
+ui.section(9, "By service category", "Share of each category's reviews that mention a theme (🟢 the service is named by "
            "the customer; 72% of reviews name none).", ui.BLUE, slug="categories")
 cat = f.assign(c=f.service_category.fillna("").str.split(" \\| ")).explode("c")
 cat = cat[cat.c != ""]
@@ -222,7 +225,7 @@ if not piv.empty:
 ui.note("City comparisons are not shown as percentages: only ~1.6% of reviews name a city. Use the City filter to read them.")
 
 # PART 8 ----------------------------------------------------------------
-ui.section(9, "Over time", "Share of each quarter's reviews mentioning the biggest complaint themes (%). A change can "
+ui.section(10, "Over time", "Share of each quarter's reviews mentioning the biggest complaint themes (%). A change can "
            "reflect who chose to review, not only what happened.", ui.PINK, slug="time")
 qt = f.groupby("year_quarter").size()
 big = neg_rt.groupby("theme").record_id.nunique().sort_values(ascending=False).head(5).index
@@ -235,7 +238,7 @@ ui.verdict("🟡 Reliability complaints rose from about 5% of reviews in 2024 to
 ui.note("Quarters with fewer than 300 reviews are hidden.")
 
 # PART 9 ----------------------------------------------------------------
-ui.section(10, "What these reviews cannot tell us", "", ui.GREY, slug="cannot")
+ui.section(11, "What these reviews cannot tell us", "", ui.GREY, slug="cannot")
 st.html("<ul style='font-size:.92rem;line-height:1.7;max-width:80ch'>"
         "<li><b>Who booked again.</b> There are no booking or customer IDs; no retention or 90-day repeat rate is claimed.</li>"
         "<li><b>How customers realise they need the next service</b> and whether they remember UC — only about 11 reviews "

@@ -16,7 +16,8 @@ PAGES = [
         ("thinnest", "Where it is thinnest"), ("how-read", "How each review was read"),
         ("browse", "Read the reviews")]),
     ("analysis.py", "Analysis", "📊", "analysis", [
-        ("themes", "What customers write about"), ("praise-vs-complaint", "Praise vs complaints"),
+        ("themes", "What customers write about"), ("biases", "Correcting for two biases"),
+        ("praise-vs-complaint", "Praise vs complaints"),
         ("return", "Returning vs not returning"), ("repeat", "Repeat customers"),
         ("alternatives", "Alternatives outside UC"), ("moved-on", "Fine, but went elsewhere"),
         ("unmet", "Unmet needs"),
@@ -28,7 +29,7 @@ PAGES = [
         ("insights", "Every insight, checked"), ("samples", "Reviews read by hand")]),
     ("ask.py", "Ask", "💬", "ask", []),
     ("how_it_works.py", "How it works", "⚙️", "how_it_works", [
-        ("biases", "How it handles two biases"), ("accuracy", "How accurate each AI step was"),
+        ("accuracy", "How accurate each AI step was"),
         ("models", "The AI inside the engine"),
         ("limits", "What it cannot tell you")]),
 ]
