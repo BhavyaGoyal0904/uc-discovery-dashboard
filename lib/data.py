@@ -246,6 +246,19 @@ def keyword_search(query: str, df: pd.DataFrame, k: int) -> pd.DataFrame:
     return res.sort_values(["score", "length"], ascending=[False, True]).head(k)
 
 
+CANNOT = re.compile(r"\b(repeat (booking )?rate|retention|churn|how many (customers|people|users)|what (percent|percentage|share)"
+                    r"|% of customers|conversion|ltv|lifetime value|booked again within|90[- ]day)\b", re.I)
+
+
+def cannot_answer(query: str):
+    """Questions that need booking data, not reviews."""
+    if CANNOT.search(query or ""):
+        return ("Reviews can't answer this. They don't show who booked again, so no repeat rate, retention, churn or "
+                "customer-count figure can come from them — that needs booking data. Below is only what reviewers "
+                "wrote on the topic.")
+    return None
+
+
 def search(query: str, cl: pd.DataFrame, ids: set, k: int = 30):
     """Returns (results, method). Meaning-based where the model is on this machine, else smart keywords."""
     cand = cl.record_id.isin(ids).values

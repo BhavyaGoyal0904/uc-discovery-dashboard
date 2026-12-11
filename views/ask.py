@@ -23,6 +23,29 @@ for i, ex in enumerate(EXAMPLES):
     if cols[i % 3].button(ex, key=f"ex{i}", width="stretch"):
         st.session_state["ask_q"] = ex
 
+EV = data.ROOT / "evals"
+if (EV / "ask_eval_summary.csv").exists():
+    with st.expander("📏 How well does Ask work? — evaluation on 25 test questions"):
+        summ = data.read(EV / "ask_eval_summary.csv")
+        online = data.search_model()[0] is None
+        mine = summ.iloc[1] if online else summ.iloc[0]
+        ui.stat_row([(f"{mine.avg_relevance_at_5_pct:.0f}%", f"of top-5 answers relevant ({mine['mode']})"),
+                     (f"{mine.faithful_quotes_pct:.0f}%", "of quoted sentences found word for word in the original review"),
+                     (f"{mine.questions_fully_relevant_5_of_5}/23", "questions with all 5 answers relevant"),
+                     (str(mine.cannot_answer_guardrail), "‘cannot answer from reviews’ questions handled")])
+        ui.note(f"You are using <b>{mine['mode']}</b>. It is weakest on: {mine.weak_on}. "
+                "Relevance was judged by an AI judge (Claude) reading every top-5 answer; quotes and the guardrail were "
+                "checked automatically.")
+        bt = data.read(EV / "ask_eval_by_type.csv").set_index("type")
+        st.dataframe(bt.rename(columns={"keywords": "Keyword search (online) %", "meaning": "Meaning search (laptop) %"}),
+                     width="stretch")
+        res = data.read(EV / "ask_eval_results.csv")
+        st.dataframe(res[["qid", "question", "type", "mode", "relevance_at_5", "verdicts", "guardrail_pass", "note"]],
+                     width="stretch", hide_index=True,
+                     column_config={"relevance_at_5": st.column_config.ProgressColumn("Relevance@5", min_value=0,
+                                                                                      max_value=100, format="%d%%"),
+                                    "verdicts": st.column_config.TextColumn("Top-5 verdicts (Y/P/N)")})
+
 if "history" not in st.session_state:
     st.session_state["history"] = []
 typed = st.chat_input("Ask about Urban Company customers…")
@@ -32,13 +55,14 @@ q = typed or st.session_state.pop("ask_q", None)
 def answer(question: str) -> dict:
     res, method = data.search(question, cl, ids, k=40)
     if res.empty:
-        return {"q": question, "method": method, "empty": True}
+        return {"q": question, "method": method, "empty": True, "cannot": data.cannot_answer(question)}
     res = res.merge(m[["record_id", "rating", "source", "full_text", "date"]], on="record_id", how="left")
     if method == "meaning":
         res = res[res.score >= 0.45]
     by_theme = res[res.theme != "Unassigned"].groupby("theme").record_id.nunique().sort_values(ascending=False)
     totals = rt[rt.record_id.isin(ids)].groupby("theme").record_id.nunique()
-    return {"q": question, "method": method, "empty": res.empty, "res": res, "by_theme": by_theme, "totals": totals}
+    return {"q": question, "method": method, "empty": res.empty, "res": res, "by_theme": by_theme, "totals": totals,
+            "cannot": data.cannot_answer(question)}
 
 
 if q:
@@ -48,6 +72,8 @@ for a in st.session_state["history"][:5]:
     with st.chat_message("user"):
         st.write(a["q"])
     with st.chat_message("assistant", avatar="🔎"):
+        if a.get("cannot"):
+            st.warning(a["cannot"])
         if a["empty"]:
             st.write("No customer sentences match this. Try different or fewer words (e.g. “refund”, “late”, “AC damaged”).")
             continue

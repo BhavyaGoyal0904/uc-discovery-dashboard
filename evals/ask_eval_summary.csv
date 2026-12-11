@@ -1,0 +1,3 @@
+mode,questions,avg_relevance_at_5_pct,questions_fully_relevant_5_of_5,questions_mostly_wrong_below_40pct,faithful_quotes_pct,cannot_answer_guardrail,weak_on
+Meaning search (laptop),25,79.6,14,3,100.0,2/2,"broad 'why/what' questions, Hinglish, brand names"
+Keyword search (online),25,71.3,10,4,100.0,2/2,"negation, generic words, Hindi"

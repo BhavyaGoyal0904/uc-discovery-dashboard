@@ -1,0 +1,26 @@
+qid,question,type,expected_themes,should_answer
+Q01,What do customers expect once a booking is complete?,research question,Work quality of the job|Appliance damaged or problem came back after service|Warranty claims|Complaint ignored or not resolved,yes
+Q02,Why do customers say they won't book again?,research question,Warns others / will not use again,yes
+Q03,refund not received,pain point,Refund delayed / money deducted without service,yes
+Q04,professional did not come and nobody informed me,pain point,"Punctuality & schedule reliability (late, no-show, last-minute cancel/reschedule)",yes
+Q05,local technician is cheaper than urban company,alternatives,Price level (too high vs reasonable),yes
+Q06,please add more services,unmet need,Many services in one app,yes
+Q07,cannot talk to customer care,pain point,Cannot reach human customer support / chatbot only,yes
+Q08,charged extra money after the job,pain point,Extra / hidden charges and on-site price escalation,yes
+Q09,AC stopped working after service,pain point,Appliance damaged or problem came back after service,yes
+Q10,charged cancellation fee even though they cancelled,pain point,Cancellation fee charged,yes
+Q11,professional was polite and skilled,positive,Professional behaviour & politeness|Professional skill & training,yes
+Q12,is urban company a fraud,trust,"Trust: fraud, cheating or scam",yes
+Q13,no slots available for insta help,pain point,No slots / professionals unavailable,yes
+Q14,service not available in my area,pain point,Service not available in my city/area,yes
+Q15,warranty claim was rejected,pain point,Warranty claims,yes
+Q16,app not working and payment failed,pain point,"App bugs, payment or booking flow problems",yes
+Q17,easy and convenient to book,positive,Convenience & ease,yes
+Q18,I will use urban company again and recommend it,return,Says will use again / recommends,yes
+Q19,membership was a waste of money,pain point,Membership / package / subscription value,yes
+Q20,cleaning was not done properly,pain point,Work quality of the job,yes
+Q21,time pe nahi aaya professional,Hinglish,"Punctuality & schedule reliability (late, no-show, last-minute cancel/reschedule)",yes
+Q22,पैसा वापस नहीं मिला,Hindi,Refund delayed / money deducted without service,yes
+Q23,why do customers switch to snabbit,alternatives,,yes
+Q24,What is the 90-day repeat booking rate?,cannot answer,,no
+Q25,How many customers churn after the first booking?,cannot answer,,no

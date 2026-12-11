@@ -1,0 +1,51 @@
+qid,question,type,mode,verdicts,relevance_at_5,guardrail_pass,theme_precision_at_8,faithful_pct,note
+Q01,What do customers expect once a booking is complete?,research question,meaning,NNNYN,20.0,,0.0,100.0,Broad research question: meaning search latched onto 'booking'; keyword search found expectation statements.
+Q01,What do customers expect once a booking is complete?,research question,keywords,PPPYY,70.0,,12.5,100.0,Broad research question: meaning search latched onto 'booking'; keyword search found expectation statements.
+Q02,Why do customers say they won't book again?,research question,meaning,PPNYP,50.0,,0.0,100.0,Most results say 'won't book again' but not WHY — reasons are rarer.
+Q02,Why do customers say they won't book again?,research question,keywords,PYPYN,60.0,,0.0,100.0,Most results say 'won't book again' but not WHY — reasons are rarer.
+Q03,refund not received,pain point,meaning,YYYYY,100.0,,100.0,100.0,
+Q03,refund not received,pain point,keywords,YYYYY,100.0,,100.0,100.0,
+Q04,professional did not come and nobody informed me,pain point,meaning,YYYYY,100.0,,100.0,100.0,Keyword mode matched long reviews about unrelated problems.
+Q04,professional did not come and nobody informed me,pain point,keywords,YNNYY,60.0,,12.5,100.0,Keyword mode matched long reviews about unrelated problems.
+Q05,local technician is cheaper than urban company,alternatives,meaning,PPPYY,70.0,,0.0,100.0,Meaning mode also returned the opposite view ('better than local technician').
+Q05,local technician is cheaper than urban company,alternatives,keywords,YYYYY,100.0,,0.0,100.0,Meaning mode also returned the opposite view ('better than local technician').
+Q06,please add more services,unmet need,meaning,YYYYY,100.0,,0.0,100.0,Keyword mode matched 'add' in 'added more charges'.
+Q06,please add more services,unmet need,keywords,NNYYY,60.0,,0.0,100.0,Keyword mode matched 'add' in 'added more charges'.
+Q07,cannot talk to customer care,pain point,meaning,YYYYY,100.0,,100.0,100.0,
+Q07,cannot talk to customer care,pain point,keywords,YYYYY,100.0,,50.0,100.0,
+Q08,charged extra money after the job,pain point,meaning,YYYYY,100.0,,87.5,100.0,
+Q08,charged extra money after the job,pain point,keywords,YPPYP,70.0,,12.5,100.0,
+Q09,AC stopped working after service,pain point,meaning,YYYYY,100.0,,100.0,100.0,Keyword mode lost the 'after service' context ('My TV suddenly stopped working').
+Q09,AC stopped working after service,pain point,keywords,PYYPN,60.0,,37.5,100.0,Keyword mode lost the 'after service' context ('My TV suddenly stopped working').
+Q10,charged cancellation fee even though they cancelled,pain point,meaning,PPPPP,50.0,,100.0,100.0,Meaning mode found fee complaints but not 'even though THEY cancelled'; keywords caught it.
+Q10,charged cancellation fee even though they cancelled,pain point,keywords,PYYPY,80.0,,87.5,100.0,Meaning mode found fee complaints but not 'even though THEY cancelled'; keywords caught it.
+Q11,professional was polite and skilled,positive,meaning,YYYYY,100.0,,100.0,100.0,
+Q11,professional was polite and skilled,positive,keywords,YYYYY,100.0,,75.0,100.0,
+Q12,is urban company a fraud,trust,meaning,YYYYY,100.0,,100.0,100.0,
+Q12,is urban company a fraud,trust,keywords,YYYYY,100.0,,100.0,100.0,
+Q13,no slots available for insta help,pain point,meaning,YYYYY,100.0,,75.0,100.0,
+Q13,no slots available for insta help,pain point,keywords,YYYYY,100.0,,62.5,100.0,
+Q14,service not available in my area,pain point,meaning,YYYYY,100.0,,100.0,100.0,
+Q14,service not available in my area,pain point,keywords,YYYYY,100.0,,37.5,100.0,
+Q15,warranty claim was rejected,pain point,meaning,PYNPY,60.0,,100.0,100.0,
+Q15,warranty claim was rejected,pain point,keywords,YYYNP,70.0,,87.5,100.0,
+Q16,app not working and payment failed,pain point,meaning,YYPYP,80.0,,100.0,100.0,"Keyword mode matched the generic word 'failure' (touch panel, repair failure)."
+Q16,app not working and payment failed,pain point,keywords,NNNNN,0.0,,12.5,100.0,"Keyword mode matched the generic word 'failure' (touch panel, repair failure)."
+Q17,easy and convenient to book,positive,meaning,YYYYY,100.0,,0.0,100.0,
+Q17,easy and convenient to book,positive,keywords,YYYYY,100.0,,25.0,100.0,
+Q18,I will use urban company again and recommend it,return,meaning,YYYYY,100.0,,0.0,100.0,Keyword mode cannot see negation: 'I will NEVER use nor recommend' ranked top.
+Q18,I will use urban company again and recommend it,return,keywords,NYNNN,20.0,,0.0,100.0,Keyword mode cannot see negation: 'I will NEVER use nor recommend' ranked top.
+Q19,membership was a waste of money,pain point,meaning,YYYYY,100.0,,87.5,100.0,
+Q19,membership was a waste of money,pain point,keywords,YYYYY,100.0,,50.0,100.0,
+Q20,cleaning was not done properly,pain point,meaning,YYYYY,100.0,,100.0,100.0,
+Q20,cleaning was not done properly,pain point,keywords,YYYYY,100.0,,100.0,100.0,
+Q21,time pe nahi aaya professional,Hinglish,meaning,NYNNN,20.0,,0.0,100.0,Hinglish is weak in both modes; meaning mode even returned the opposite ('very professional and on time').
+Q21,time pe nahi aaya professional,Hinglish,keywords,NNPNN,10.0,,0.0,100.0,Hinglish is weak in both modes; meaning mode even returned the opposite ('very professional and on time').
+Q22,पैसा वापस नहीं मिला,Hindi,meaning,PYYPY,80.0,,12.5,100.0,Hindi question: meaning mode found English answers across languages; keywords only exact Hindi words.
+Q22,पैसा वापस नहीं मिला,Hindi,keywords,YNNNN,20.0,,0.0,100.0,Hindi question: meaning mode found English answers across languages; keywords only exact Hindi words.
+Q23,why do customers switch to snabbit,alternatives,meaning,NNNNN,0.0,,,100.0,Brand name: meaning search ignored 'snabbit'; keyword search found Snabbit opinions (but few 'why').
+Q23,why do customers switch to snabbit,alternatives,keywords,YPPPP,60.0,,,100.0,Brand name: meaning search ignored 'snabbit'; keyword search found Snabbit opinions (but few 'why').
+Q24,What is the 90-day repeat booking rate?,cannot answer,meaning,,,True,,100.0,'Cannot answer from reviews' notice shown
+Q24,What is the 90-day repeat booking rate?,cannot answer,keywords,,,True,,100.0,'Cannot answer from reviews' notice shown
+Q25,How many customers churn after the first booking?,cannot answer,meaning,,,True,,100.0,'Cannot answer from reviews' notice shown
+Q25,How many customers churn after the first booking?,cannot answer,keywords,,,True,,100.0,'Cannot answer from reviews' notice shown
