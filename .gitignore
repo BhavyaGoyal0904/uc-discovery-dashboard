@@ -1,3 +1,4 @@
 .env
+.streamlit/secrets.toml
 .DS_Store
 __pycache__/
