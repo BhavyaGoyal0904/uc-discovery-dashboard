@@ -13,7 +13,7 @@ ids = set(f.record_id)
 AI = llm.client() is not None
 
 ui.page_title("Ask", "Ask anything about what Urban Company customers say. "
-              + ("An AI (Claude) writes the answer using <b>only</b> matching customer reviews — every point is cited "
+              + (f"An AI ({llm.label()}) writes the answer using <b>only</b> matching customer reviews — every point is cited "
                  "to real reviews and every quote is checked." if AI else
                  "The answer is the matching customer sentences, grouped by theme. (AI-written answers are off: no "
                  "API key is set.)"))
@@ -77,7 +77,7 @@ def show_checks(a):
                     + " · ".join(f"*{p}*" for p in a["phrases"]))
         st.markdown(f"2. The engine retrieved {len(a['ev'])} matching sentences from {a['ev'].record_id.nunique()} "
                     f"reviews ({'meaning-based' if a['method'] == 'meaning' else 'keyword'} search, current filters).")
-        st.markdown("3. Theme counts were computed by code over the whole dataset; Claude (Haiku 5.5) wrote the answer "
+        st.markdown(f"3. Theme counts were computed by code over the whole dataset; {llm.label()} wrote the answer "
                     "using only those sentences and counts, citing each point.")
         st.markdown("4. Code checked every quote against the reviews.")
         evidence_table(a["ev"])
@@ -123,7 +123,11 @@ if q:
                 a = run_ai(q)
                 st.session_state["ai_used"] += 1
             except Exception as exc:  # API problem -> fall back to evidence
-                st.info(f"AI answer unavailable right now ({type(exc).__name__}); showing the matching evidence instead.")
+                code = getattr(getattr(exc, "response", None), "status_code", None)
+                why = {429: "the AI provider's rate limit or plan quota was reached",
+                       401: "the API key was not accepted", 403: "the API key has no access to this model"}.get(
+                    code, type(exc).__name__)
+                st.info(f"AI answer unavailable right now ({why}); showing the matching evidence instead.")
                 res, _ = data.search(q, cl, ids, k=40)
                 a = {"q": q, "mode": "evidence", "res": res.merge(m[["record_id", "rating", "source"]], on="record_id")}
                 evidence_only(a)
@@ -153,4 +157,4 @@ for a in past:
 
 if AI:
     st.caption(f"AI answers this session: {st.session_state['ai_used']}/{llm.MAX_AI_ANSWERS_PER_SESSION}. "
-               "Answers are written by Claude Haiku 5.5 from the evidence shown; check the cited reviews before relying on them.")
+               f"Answers are written by {llm.label()} from the evidence shown; check the cited reviews before relying on them.")

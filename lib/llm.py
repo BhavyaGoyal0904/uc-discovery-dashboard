@@ -1,10 +1,11 @@
-"""AI answers for the Ask page (Claude Haiku 5.5), grounded ONLY in retrieved customer evidence.
+"""AI answers for the Ask page (Mistral or Claude), grounded ONLY in retrieved customer evidence.
 
 Flow:  question -> Claude writes short search phrases -> engine retrieves matching customer sentences (+ real counts
 computed by code) -> Claude writes the answer citing evidence as [E#] -> code checks every quote is real.
 
-The API key is read from the ANTHROPIC_API_KEY environment variable, Streamlit Secrets, or the project's .env file.
-It is never written in code. Without a key the Ask page falls back to showing evidence only.
+Keys are read from environment variables, Streamlit Secrets, or the project's .env file — never written in code:
+  MISTRAL_API_KEY (used first if present) or ANTHROPIC_API_KEY. Set LLM_PROVIDER=anthropic|mistral to force one.
+Without a key the Ask page falls back to showing evidence only.
 """
 
 from __future__ import annotations
@@ -18,7 +19,10 @@ import streamlit as st
 
 from lib import data
 
-MODEL = "claude-haiku-5-5"
+MODEL = "claude-haiku-5-5"                      # Anthropic
+MISTRAL_ANSWER_MODEL = "mistral-medium-latest"  # Mistral: writes the answer
+MISTRAL_FAST_MODEL = "mistral-small-latest"     # Mistral: search phrases
+MISTRAL_URL = "https://api.mistral.ai/v1/chat/completions"
 MAX_AI_ANSWERS_PER_SESSION = 20      # protects the API bill on a shared link
 N_EVIDENCE = 60
 
@@ -44,52 +48,83 @@ computed counts where available, and 1-2 exact quotes with citations.
 Keep it under about 350 words."""
 
 
-def api_key() -> str | None:
-    key = os.environ.get("ANTHROPIC_API_KEY")
-    if not key:
+def secret(name: str) -> str | None:
+    val = os.environ.get(name)
+    if not val:
         try:
-            key = st.secrets.get("ANTHROPIC_API_KEY")
+            val = st.secrets.get(name)
         except Exception:
-            key = None
-    if not key:
+            val = None
+    if not val:
         env = data.ROOT / ".env"
         if env.exists():
             for line in env.read_text().splitlines():
-                if line.strip().startswith("ANTHROPIC_API_KEY="):
-                    key = line.split("=", 1)[1].strip().strip("'\"")
-    return key or None
+                if line.strip().startswith(name + "="):
+                    val = line.split("=", 1)[1].strip().strip("'\"")
+    return val or None
+
+
+def provider() -> str | None:
+    forced = (secret("LLM_PROVIDER") or "").lower()
+    if forced in ("mistral", "anthropic") and secret(f"{forced.upper()}_API_KEY"):
+        return forced
+    if secret("MISTRAL_API_KEY"):
+        return "mistral"
+    if secret("ANTHROPIC_API_KEY"):
+        return "anthropic"
+    return None
+
+
+def label() -> str:
+    return {"mistral": f"Mistral ({MISTRAL_ANSWER_MODEL})", "anthropic": f"Claude ({MODEL})"}.get(provider(), "none")
 
 
 @st.cache_resource
+def _anthropic():
+    import anthropic
+    return anthropic.Anthropic(api_key=secret("ANTHROPIC_API_KEY"))
+
+
 def client():
-    key = api_key()
-    if not key:
-        return None
-    try:
-        import anthropic
-        return anthropic.Anthropic(api_key=key)
-    except Exception:
-        return None
+    """Truthy when an AI provider is configured."""
+    return provider()
+
+
+def _mistral(payload: dict, stream: bool = False):
+    import requests
+    r = requests.post(MISTRAL_URL, json={**payload, "stream": stream}, stream=stream, timeout=120,
+                      headers={"Authorization": f"Bearer {secret('MISTRAL_API_KEY')}", "Content-Type": "application/json"})
+    r.raise_for_status()
+    return r
+
+
+EXPAND_SYSTEM = ("Turn the user's question about Urban Company customer reviews into 3-5 short search phrases (3-8 words "
+                 "each) written the way customers write reviews, covering the different sides of the question "
+                 "(e.g. both reasons to return and reasons not to). Include Hinglish phrasing if the question is Hinglish. "
+                 'Reply with JSON only: {"phrases": ["...", "..."]}')
 
 
 def expand(question: str) -> list[str]:
-    """Ask Claude for short search phrases (customers' own vocabulary), so retrieval matches meaning, not filler words."""
-    c = client()
+    """Ask the AI for short search phrases (customers' own vocabulary), so retrieval matches meaning, not filler words."""
     try:
-        r = c.messages.create(
-            model=MODEL, max_tokens=1024, output_config={
-                "effort": "low",
-                "format": {"type": "json_schema", "schema": {
-                    "type": "object", "properties": {"phrases": {"type": "array", "items": {"type": "string"}}},
-                    "required": ["phrases"], "additionalProperties": False}}},
-            system="Turn the user's question about Urban Company customer reviews into 3-5 short search phrases (3-8 words "
-                   "each) written the way customers write reviews, covering the different sides of the question "
-                   "(e.g. both reasons to return and reasons not to). Include Hinglish phrasing if the question is Hinglish.",
-            messages=[{"role": "user", "content": question}])
-        if r.stop_reason in ("refusal", "max_tokens"):
-            return [question]
-        text = next((b.text for b in r.content if b.type == "text"), "{}")
-        phrases = [p for p in json.loads(text).get("phrases", []) if p.strip()][:5]
+        if provider() == "mistral":
+            r = _mistral({"model": MISTRAL_FAST_MODEL, "temperature": 0.2, "max_tokens": 300,
+                          "response_format": {"type": "json_object"},
+                          "messages": [{"role": "system", "content": EXPAND_SYSTEM},
+                                       {"role": "user", "content": question}]})
+            text = r.json()["choices"][0]["message"]["content"]
+        else:
+            r = _anthropic().messages.create(
+                model=MODEL, max_tokens=1024, output_config={
+                    "effort": "low",
+                    "format": {"type": "json_schema", "schema": {
+                        "type": "object", "properties": {"phrases": {"type": "array", "items": {"type": "string"}}},
+                        "required": ["phrases"], "additionalProperties": False}}},
+                system=EXPAND_SYSTEM, messages=[{"role": "user", "content": question}])
+            if r.stop_reason in ("refusal", "max_tokens"):
+                return [question]
+            text = next((b.text for b in r.content if b.type == "text"), "{}")
+        phrases = [p for p in json.loads(text).get("phrases", []) if isinstance(p, str) and p.strip()][:5]
         return phrases or [question]
     except Exception:
         return [question]
@@ -144,9 +179,29 @@ def prompt(question: str, ev: pd.DataFrame, stats: dict) -> str:
 
 def stream_answer(question: str, ev: pd.DataFrame, stats: dict):
     """Yields answer text as it is written."""
-    with client().messages.stream(
+    user = prompt(question, ev, stats)
+    if provider() == "mistral":
+        r = _mistral({"model": MISTRAL_ANSWER_MODEL, "temperature": 0.2, "max_tokens": 1500,
+                      "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]},
+                     stream=True)
+        finish = None
+        for line in r.iter_lines(decode_unicode=True):
+            if not line or not line.startswith("data:"):
+                continue
+            chunk = line[5:].strip()
+            if chunk == "[DONE]":
+                break
+            choice = json.loads(chunk)["choices"][0]
+            piece = (choice.get("delta") or {}).get("content")
+            if piece:
+                yield piece
+            finish = choice.get("finish_reason") or finish
+        if finish == "length":
+            yield "\n\n_(Answer cut short.)_"
+        return
+    with _anthropic().messages.stream(
             model=MODEL, max_tokens=4000, output_config={"effort": "low"}, system=SYSTEM,
-            messages=[{"role": "user", "content": prompt(question, ev, stats)}]) as s:
+            messages=[{"role": "user", "content": user}]) as s:
         for text in s.text_stream:
             yield text
         final = s.get_final_message()
