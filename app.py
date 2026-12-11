@@ -8,6 +8,7 @@ Every insight can be traced to the original customer review (review ID + origina
 """
 
 import os
+import re
 
 os.environ.setdefault("HF_HUB_OFFLINE", "1")          # search model is already on this laptop
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -96,6 +97,41 @@ if cities:
     f = f[f.city.fillna("").apply(lambda s: any(c in s.split(" | ") for c in cities))]
 ids = set(f.record_id)
 st.sidebar.metric("Reviews in current filter", f"{len(f):,}", f"of {N_ALL:,} analysed")
+
+# ---------------------------------------------------------------- keyword search (used when the AI search model is not available)
+STOP = set("""a an the is are was were be been being do does did what which who whom how why when where once
+    i me my we our you your they them their it its this that these those to of in on at by for with from as and or
+    but if so than then there here can could would should will shall may might must about into after before
+    customer customers people user users urban company uc service services app please get got any all some""".split())
+
+
+def _root(w):
+    for suf in ("ations", "ation", "ions", "ion", "ings", "ing", "ed", "es", "s", "ly", "ment"):
+        if w.endswith(suf) and len(w) - len(suf) >= 4:
+            return w[: -len(suf)]
+    return w
+
+
+def keyword_search(query, df, k):
+    """Rank sentences by how many important query words (and their word families) they contain."""
+    words = [w for w in re.findall(r"[a-z\u0900-\u097f]+", query.lower()) if w not in STOP and len(w) > 2]
+    roots = list(dict.fromkeys(_root(w) for w in words))
+    if not roots:
+        return df.head(0)[["sentence", "theme", "record_id"]]
+    text = df["sentence"].astype(str).str.lower()
+    score = pd.Series(0.0, index=df.index)
+    matched = pd.Series("", index=df.index)
+    for r in roots:
+        hit = text.str.contains(r"\b" + re.escape(r), regex=True, na=False)
+        if hit.any():
+            weight = np.log(len(df) / (1 + hit.sum()))          # rare words count more
+            score += hit * weight
+            matched = matched.where(~hit, matched + (", " if True else "") + r)
+    res = df.assign(score=score.round(2), matched_words=matched.str.strip(", "))
+    res = res[res.score > 0].assign(length=res.sentence.astype(str).str.len())
+    return res.sort_values(["score", "length"], ascending=[False, True]).head(k)[
+        ["score", "matched_words", "sentence", "theme", "record_id"]]
+
 
 REVIEW_COLS = ["date", "rating", "source", "full_text", "record_id", "original_file", "original_row", "url"]
 
@@ -313,8 +349,11 @@ with tabs[7]:
             res = cl.iloc[top][["sentence", "theme", "record_id"]].copy()
             res.insert(0, "similarity", np.sort(-sims)[:k] * -1)
         else:
-            st.info("Using keyword search here (meaning-based AI search runs on the local laptop version).")
-            res = cl[cand & cl.sentence.str.contains(qtext, case=False, na=False)][["sentence", "theme", "record_id"]].head(k)
+            st.info("Using smart keyword search here (meaning-based AI search runs on the local laptop version). "
+                    "Tip: short phrases work best, e.g. 'expected follow up after service'.")
+            res = keyword_search(qtext, cl[cand], k)
+            if res.empty:
+                st.warning("No customer sentences contain these words. Try different or fewer words.")
         st.dataframe(res, width="stretch", hide_index=True)
         st.markdown("**Full original reviews for these results**")
         show_reviews(f[f.record_id.isin(set(res.record_id))], n=k, key="search")
