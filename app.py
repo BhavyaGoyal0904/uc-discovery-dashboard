@@ -28,9 +28,5 @@ page = st.navigation(SECTIONS, position="hidden")
 
 D = data.load()
 nav.render(page.url_path or FRONT, VIEWS, D["m"])
-_syn = int((data.filtered(D["m"]).source == "synthetic").sum())
-if _syn:
-    st.warning(f"⚠︎ Includes {_syn:,} SYNTHETIC reviews written for learning — not real customer evidence. "
-               "Untick 'Synthetic (written for learning)' in the sidebar Source filter to see real reviews only.")
 page.run()
 ui.footer(data.stamp(D["m"]))

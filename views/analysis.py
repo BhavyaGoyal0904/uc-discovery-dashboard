@@ -50,6 +50,10 @@ if len(tc):
 gen = rt[rt.record_id.isin(ids) & (rt.theme_kind == "general")].groupby("theme").record_id.nunique()
 ui.note("Plus general feelings with no reason given: " + ", ".join(f"{k} {v:,}" for k, v in gen.items())
         + ". Counts show what people write, not how many customers are affected.")
+if "bias" in D:
+    bt = D["bias"]["themes"].sort_values("adjusted_negative_pct", ascending=False).head(3).theme.tolist()
+    ui.note("⚖︎ <b>Adjusted for “unhappy people write more”</b> (re-weighted to the app's 2.16 M star ratings), the top "
+            "complaint themes become: " + " · ".join(bt) + ". See How it works → How it handles two biases.")
 with st.expander("Read the reviews behind a theme"):
     th = st.selectbox("Theme", tc.index.tolist(), key="a_theme")
     pol = st.radio("Mentions", ["negative", "positive"], horizontal=True, key="a_pol")
@@ -151,16 +155,18 @@ ui.note("Which way the customer leans is a rule-based reading — wrong about 1 
 NEXT_THEME = "Didn't know UC offered it / used another app for the next need"
 ui.section(6, "Fine experience — but went elsewhere for the next need",
            "Customers whose Urban Company experience was fine, but who used another app or provider, or uninstalled, "
-           "because they didn't know UC offered the next service. Real and synthetic reviews are counted separately.",
+           "because they didn't know UC offered the next service.",
            ui.PINK, slug="moved-on")
 nt = rt[(rt.theme == NEXT_THEME) & rt.record_id.isin(ids)]
-nx = f[f.record_id.isin(set(nt.record_id))]
-real_nx, syn_nx = nx[nx.source != "synthetic"], nx[nx.source == "synthetic"]
-ui.stat_row([(f"{len(real_nx):,}", "🟢 REAL reviews matching this pattern"),
-             (f"{len(syn_nx):,}", "⚠︎ SYNTHETIC reviews (written for learning)"),
-             (f"{100 * (nx.rating >= 3).mean():.0f}%" if len(nx) else "–", "rated 3★ or higher"),
+unaware = f.says_unaware_uc_offers.eq(True) if "says_unaware_uc_offers" in f else False
+nx = f[f.record_id.isin(set(nt.record_id)) | unaware]
+by_src = nx.source_name.value_counts()
+ui.stat_row([(f"{len(nx):,}", "reviews show this pattern"),
+             (f"{100 * (nx.rating >= 3).sum() / max(1, nx.rating.notna().sum()):.0f}%" if nx.rating.notna().any() else "–",
+              "rated 3★ or higher (where rated)"),
              (f"{int(nx.alternative_direction.eq('prefers / switched to the alternative').sum()):,}",
-              "name the app or provider they used instead")])
+              "name the app or provider they used instead"),
+             (f"{by_src.size}", "sources")])
 if len(nx):
     ex2 = nx.assign(t=nx.alternative_types.fillna("").str.split(" \\| ")).explode("t")
     ex2 = ex2[ex2.t != ""]
@@ -173,20 +179,12 @@ if len(nx):
     nxt = nx.service_category.fillna("Not stated").str.split(" \\| ").explode().value_counts().head(8)
     st.html("<div style='font-weight:700;font-size:.9rem'>Services mentioned in these reviews</div>")
     ui.hbar(nxt.index.tolist(), nxt.tolist(), None, ui.SKY)
-ui.verdict(f"🟢 Only <b>{len(real_nx):,} real review(s)</b> show this pattern; the other {len(syn_nx):,} are synthetic "
-           f"examples written for learning. 🔵 Whether real customers miss that Urban Company offers their next service is "
-           f"a <b>hypothesis</b> — reviews rarely describe how people choose a provider for a later need. Test it with "
-           f"booking/search data and interviews.", ui.PINK)
-c1, c2 = st.columns(2)
-with c1:
-    st.html("<div style='font-weight:700;font-size:.9rem'>🟢 Real reviews</div>")
-    if len(real_nx):
-        ui.quotes(own_words(real_nx, "full_text", 3), 3)
-    else:
-        ui.note("No real review in the current filter shows this pattern.")
-with c2:
-    st.html("<div style='font-weight:700;font-size:.9rem'>⚠︎ Synthetic examples (not real)</div>")
-    ui.quotes([(r.full_text, "SYNTHETIC · " + r.record_id) for r in syn_nx.head(3).itertuples()], 3)
+ui.hbar(by_src.index.tolist(), by_src.tolist(), None, ui.BLUE)
+top_alt = nx.alternatives.fillna("").str.extract(r"^([a-z_]+):")[0].value_counts()
+ui.verdict(f"🟢 <b>{len(nx):,} reviews</b> describe a fine Urban Company experience followed by using another app or "
+           f"provider, or uninstalling, because they didn't know UC offered the next service. 🔵 Whether this changes "
+           f"rebooking is a hypothesis to test with booking and search data.", ui.PINK)
+ui.quotes(own_words(nx, "full_text", 4), 4)
 with st.expander("Read all reviews in this pattern"):
     data.review_table(nx, 100, "moved_on")
 

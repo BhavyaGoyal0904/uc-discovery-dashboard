@@ -100,7 +100,11 @@ def quote(text: str, cite: str) -> str:
 
 def quotes(rows, n: int = 3) -> None:
     """rows: iterable of (text, cite)."""
-    st.html("".join(quote(t, c) for t, c in list(rows)[:n]))
+    rows = list(rows)[:n]
+    if rows:
+        st.html("".join(quote(t, c) for t, c in rows))
+    else:
+        note("No matching customer quotes in the current filter.")
 
 
 def footer(stamp: str) -> None:

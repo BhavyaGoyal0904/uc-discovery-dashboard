@@ -28,7 +28,8 @@ PAGES = [
         ("insights", "Every insight, checked"), ("samples", "Reviews read by hand")]),
     ("ask.py", "Ask", "💬", "ask", []),
     ("how_it_works.py", "How it works", "⚙️", "how_it_works", [
-        ("accuracy", "How accurate each AI step was"), ("models", "The AI inside the engine"),
+        ("biases", "How it handles two biases"), ("accuracy", "How accurate each AI step was"),
+        ("models", "The AI inside the engine"),
         ("limits", "What it cannot tell you")]),
 ]
 

@@ -80,6 +80,11 @@ cols = ["rank", "opportunity", "unique_reviews", "evidence_strength", "frequency
 st.dataframe(opp[cols], width="stretch", hide_index=True)
 ui.hbar(opp.opportunity.tolist(), opp.total_score_of_18.tolist(), [f"{int(v)}/18" for v in opp.total_score_of_18],
         colours, 18)
+if "bias" in D:
+    ui.note("⚖︎ <b>Bias check:</b> after re-weighting reviews to the app's real star mix (How it works), price is the "
+            "most common complaint and work quality rises, while fraud and refund complaints drop — they come mostly "
+            "from 1★ reviewers. Money clarity stays relevant through price, but its fraud/refund part is smaller than "
+            "raw counts suggest.")
 ui.verdict("Money clarity scores highest on every criterion; booking reliability and after-service problems tie "
            "second — reliability is more frequent, after-service has the stronger link to switching.", ui.ORANGE)
 

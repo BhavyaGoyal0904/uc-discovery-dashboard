@@ -19,7 +19,8 @@ EMB_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 SOURCE_NAME = {"playstore": "Play Store", "appstore": "App Store", "trustpilot": "Trustpilot",
                "consumercomplaints": "ConsumerComplaints", "reddit_post": "Reddit post",
                "reddit_comment": "Reddit comment", "youtube_comment": "YouTube comment",
-               "synthetic": "Synthetic (written for learning)"}
+               "uc_data_csv": "uc_data.csv"}
+UNVERIFIED = {"uc_data_csv"}   # reviews from the owner's additional file (kept separate only for the GitHub upload)
 
 # Opportunity areas -> Phase 3 themes (negative mentions) and Evidence Log insights
 OPPS = {
@@ -117,14 +118,18 @@ def load() -> dict:
         "inventory": read(FD / "01_dataset_inventory.csv"),
         "unmet": read(FD / "05b_unmet_needs_by_type.csv"),
     }
+    B = ROOT / "bias"
+    if (B / "bias_summary.json").exists():
+        import json
+        d["bias"] = {"summary": json.loads((B / "bias_summary.json").read_text()),
+                     "stars": read(B / "star_mix_written_vs_all_ratings.csv"),
+                     "themes": read(B / "themes_raw_vs_bias_adjusted.csv"),
+                     "quiet": read(B / "quiet_leaver_signals.csv")}
     return d
 
 
 def stamp(m: pd.DataFrame) -> str:
-    syn = int((m.source == "synthetic").sum())
-    real = len(m) - syn
-    return (f"Data version 1.1 — {real:,} public Urban Company (India) reviews"
-            + (f" + {syn:,} SYNTHETIC reviews written for learning (not real)" if syn else "") + ", "
+    return (f"Data version 1.2 — {len(m):,} Urban Company (India) reviews from {m.source.nunique()} sources, "
             f"{m.date.min():%b %Y} to {m.date.max():%b %Y} · phone numbers and emails removed · "
             f"reviews show what people wrote, not who booked again.")
 
@@ -154,7 +159,9 @@ def filtered(m: pd.DataFrame) -> pd.DataFrame:
         f = f[f.rating_label.isin(s["f_rating"])]
     dr = s.get("f_date")
     if isinstance(dr, (tuple, list)) and len(dr) == 2:
-        f = f[(f.date.dt.date >= dr[0]) & (f.date.dt.date <= dr[1])]
+        full = (dr[0] <= m.date.min().date()) and (dr[1] >= m.date.max().date())
+        in_range = (f.date.dt.date >= dr[0]) & (f.date.dt.date <= dr[1])
+        f = f[in_range | (f.date.isna() & full)]          # undated rows stay unless a date range is chosen
     if s.get("f_cat"):
         f = f[f.service_category.fillna("").apply(lambda x: any(c in x.split(" | ") for c in s["f_cat"]))]
     if s.get("f_city"):
