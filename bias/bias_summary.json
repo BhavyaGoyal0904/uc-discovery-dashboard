@@ -1,0 +1,35 @@
+{
+ "fetched_at": "2026-12-12T01:10:41",
+ "playstore_avg_all_ratings": 4.76,
+ "appstore_avg_all_ratings": 4.78,
+ "appstore_rating_count": 1262868,
+ "written_reviews_avg_rating": 2.9,
+ "one_star_over_representation": 16.5,
+ "funnel": {
+  "installs": 43468966,
+  "ratings": 2162144,
+  "written_reviews_on_store": 221997,
+  "written_reviews_analysed_playstore": 37343,
+  "all_public_reviews_analysed": 38172
+ },
+ "return_intent_raw_vs_adjusted": {
+  "wont_return_explicit": {
+   "raw_pct": 4.16,
+   "adjusted_pct": 0.36
+  },
+  "wont_return_implied": {
+   "raw_pct": 11.06,
+   "adjusted_pct": 0.74
+  },
+  "will_return_explicit": {
+   "raw_pct": 1.95,
+   "adjusted_pct": 3.81
+  },
+  "will_return_implied": {
+   "raw_pct": 1.15,
+   "adjusted_pct": 2.4
+  }
+ },
+ "quiet_leavers_explicit_count": 31,
+ "assumption": "Within each star level, reviewers who write are assumed to resemble those who only rate."
+}
